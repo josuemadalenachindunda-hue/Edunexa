@@ -1,58 +1,107 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#173f35">
-  <meta name="description" content="EduNexa — apoio à planificação e gestão pedagógica.">
-  <link rel="manifest" href="./manifest.json">
-  <link rel="icon" href="./icon-192.png">
-  <link rel="apple-touch-icon" href="./icon-192.png">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#173b65">
+  <meta name="description" content="EduNexa - Plataforma de apoio pedagógico.">
+  <title>EduNexa | Apoio Pedagógico</title>
   <link rel="stylesheet" href="./style.css">
-  <title>EduNexa</title>
 </head>
 <body>
+
   <div class="app-shell">
+
     <aside id="sidebar" class="sidebar">
-      <div class="brand"><div class="brand-mark">E</div><div><strong>EduNexa</strong><small>PLATAFORMA PEDAGÓGICA</small></div></div>
-      <div class="school-label" id="schoolLabel">Minha escola</div>
+      <div class="brand">
+        <div class="brand-logo">E</div>
+        <div>
+          <strong>EduNexa</strong>
+          <small>Educação e tecnologia</small>
+        </div>
+      </div>
+
+      <div class="school-info">
+        <small>INSTITUIÇÃO</small>
+        <strong id="schoolLabel">Minha escola</strong>
+      </div>
+
       <nav id="nav">
-        <button class="nav-item active" data-page="dashboard">⌂ <span>Painel inicial</span></button>
-        <button class="nav-item" data-page="planner">✎ <span>Planificador</span></button>
-        <button class="nav-item" data-page="plans">▤ <span>Minhas planificações</span></button>
-        <button class="nav-item" data-page="library">▣ <span>Biblioteca pedagógica</span></button>
-        <button class="nav-item" data-page="management">⚙ <span>Gestão pedagógica</span></button>
-        <button class="nav-item" data-page="about">ⓘ <span>Sobre a EduNexa</span></button>
+        <button class="nav-item active" data-page="dashboard">Painel inicial</button>
+        <button class="nav-item" data-page="planner">Planificador</button>
+        <button class="nav-item" data-page="plans">Minhas planificações</button>
+        <button class="nav-item" data-page="library">Biblioteca pedagógica</button>
+        <button class="nav-item" data-page="management">Gestão pedagógica</button>
+        <button class="nav-item" data-page="about">Sobre a EduNexa</button>
       </nav>
-      <div class="sidebar-bottom"><span class="status-dot" id="connectionDot"></span><span id="connectionText">A verificar ligação</span></div>
+
+      <div class="sidebar-bottom">
+        <div id="statusPill">● A verificar ligação</div>
+        <small>EduNexa · Versão inicial</small>
+      </div>
     </aside>
-    <main class="main">
+
+    <main class="main-area">
+
       <header class="topbar">
-        <button id="menuBtn" class="icon-btn" aria-label="Abrir menu">☰</button>
-        <div><small>EDUNEXA</small><h2 id="pageHeading">Painel inicial</h2></div>
+        <button id="menuBtn" class="menu-btn" aria-label="Abrir menu">☰</button>
+        <div class="page-title">
+          <small>ESPAÇO PEDAGÓGICO</small>
+          <h2 id="pageHeading">Painel inicial</h2>
+        </div>
+
         <button id="profileBtn" class="profile-btn">JM</button>
       </header>
-      <div class="status-row"><span id="statusPill">● A iniciar</span></div>
-      <section id="content" class="content"><div class="loading">A iniciar a EduNexa…</div></section>
-      <footer>EduNexa · Tecnologia educativa</footer>
+
+      <div class="connection-bar">
+        <span id="connectionDot">●</span>
+        <span id="connectionText">A verificar ligação...</span>
+        <span id="profileLabel">Professor</span>
+      </div>
+
+      <section id="content" class="content">
+        <p>A iniciar a EduNexa...</p>
+      </section>
+
+      <footer class="footer">
+        EduNexa © 2026 · Apoio ao trabalho pedagógico
+      </footer>
+
     </main>
   </div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="toast" class="toast" role="status"></div>
+
   <dialog id="profileDialog">
-    <form method="dialog" class="dialog-form">
-      <h2>Perfil do professor</h2>
-      <label for="teacherName">Nome</label><input id="teacherName" placeholder="O teu nome">
-      <label for="schoolName">Escola</label><input id="schoolName" placeholder="Nome da escola">
-      <label for="userRole">Função</label>
-      <select id="userRole"><option>Professor</option><option>Coordenador</option><option>Diretor</option></select>
-      <div class="form-actions"><button class="btn" value="cancel">Cancelar</button><button class="btn primary" id="saveProfile" type="button">Guardar perfil</button></div>
-    </form>
+    <div class="dialog-content">
+      <h2>Perfil do utilizador</h2>
+
+      <div class="field">
+        <label for="teacherName">Nome do professor</label>
+        <input id="teacherName" type="text" placeholder="O seu nome">
+      </div>
+
+      <div class="field">
+        <label for="schoolName">Nome da escola</label>
+        <input id="schoolName" type="text" placeholder="Nome da escola">
+      </div>
+
+      <div class="field">
+        <label for="userRole">Função</label>
+        <select id="userRole">
+          <option>Professor</option>
+          <option>Coordenador pedagógico</option>
+          <option>Diretor</option>
+        </select>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn" onclick="document.getElementById('profileDialog').close()">Cancelar</button>
+        <button id="saveProfile" class="btn primary">Guardar perfil</button>
+      </div>
+    </div>
   </dialog>
+
   <script src="./app.js"></script>
-  <script>
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.error));
-    }
-  </script>
 </body>
 </html>
