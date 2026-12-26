@@ -1,0 +1,19 @@
+{
+  "name": "EduNexa",
+  "short_name": "EduNexa",
+  "description": "Plataforma de apoio pedagógico aos professores.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#123b65",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
