@@ -1,11 +1,13 @@
 
-const CACHE_NAME = 'edunexa-cache-v1';
+const CACHE_NAME = 'edunexa-cache-v2';
 
 const FILES_TO_CACHE = [
   './',
   './index.html',
   './style.css',
-  './app.js'
+  './app.js',
+  './manifest.json',
+  './icon.svg'
 ];
 
 self.addEventListener('install', event => {
