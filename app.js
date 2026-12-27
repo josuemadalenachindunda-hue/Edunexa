@@ -62,10 +62,7 @@ function connection(){const on=navigator.onLine;$('#connectionText').textContent
       statusBox.textContent = 'Biblioteca Supabase não disponível. Verifique a ligação do script.';
     } else {
       try {
-        const { error } = await supabaseClient
-          .from('profiles')
-          .select('id')
-          .limit(1);
+        const { error } = await supabaseClient.auth.getSession();
 
         if(error){
           statusBox.textContent = 'Erro na ligação Supabase: ' + error.message;
