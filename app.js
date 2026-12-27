@@ -51,7 +51,7 @@ function connection(){const on=navigator.onLine;$('#connectionText').textContent
     db = await openDB();
     await loadSettings();
     connection();
-    setPage('dashboard');
+    await setPage('dashboard');
 
     const statusBox = document.createElement('div');
     statusBox.className = 'notice';
