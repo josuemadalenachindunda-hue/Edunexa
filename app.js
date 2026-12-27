@@ -42,7 +42,8 @@ function connection(){const on=navigator.onLine;$('#connectionText').textContent
       if(error){
         console.error('Erro Supabase:', error);
       } else {
-        console.log('EduNexa ligada ao Supabase com sucesso!');
+       $('#content').insertAdjacentHTML('afterbegin',
+  '<div class="notice">EduNexa ligada ao Supabase com sucesso!</div>');
       }
     }
 
