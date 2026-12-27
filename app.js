@@ -1,6 +1,10 @@
 const SUPABASE_URL = 'https://rcasluwylfkjxnasrisi.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_15HVjxmCRbUvlpz_DnpigQ_M2DI816C';
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const supabaseClient = window.supabase
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
+
+console.log('Estado da ligação Supabase:', !!supabaseClient);
 const DB_NAME='edunexa-local';const DB_VERSION=1;let db;let currentPage='dashboard';let profile={name:'',school:'Minha escola',role:'Professor'};
 const seedResources=[{id:'r1',title:'Planificação de aula',category:'Planeamento',description:'Estrutura de identificação, objetivos, conteúdos, métodos, recursos e avaliação.',symbol:'✎'},{id:'r2',title:'Metodologias pedagógicas',category:'Didática',description:'Estratégias de ensino, participação dos alunos e aprendizagem ativa.',symbol:'◈'},{id:'r3',title:'Avaliação das aprendizagens',category:'Avaliação',description:'Instrumentos de avaliação diagnóstica, formativa e sumativa.',symbol:'✓'},{id:'r4',title:'Desenvolvimento infantil',category:'Pré-escolar',description:'Referências para observar o desenvolvimento e adequar experiências de aprendizagem.',symbol:'◎'},{id:'r5',title:'Gestão da sala de aula',category:'Organização',description:'Rotinas, organização do ambiente e acompanhamento da turma.',symbol:'▦'},{id:'r6',title:'Recursos didáticos',category:'Materiais',description:'Ideias para utilizar cartazes, objetos concretos, jogos e materiais locais.',symbol:'▣'}];
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('plans')){const s=d.createObjectStore('plans',{keyPath:'id'});s.createIndex('updatedAt','updatedAt')}if(!d.objectStoreNames.contains('settings'))d.createObjectStore('settings',{keyPath:'key'});if(!d.objectStoreNames.contains('resources'))d.createObjectStore('resources',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
