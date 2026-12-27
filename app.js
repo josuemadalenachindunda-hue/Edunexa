@@ -23,4 +23,36 @@ function about(root){root.innerHTML=`<div class="about-hero"><span class="eyebro
 function profileDialog(){const dlg=$('#profileDialog');$('#teacherName').value=profile.name||'';$('#schoolName').value=profile.school||'';$('#userRole').value=profile.role||'Professor';dlg.showModal()}
 $('#profileBtn').onclick=profileDialog;$('#saveProfile').onclick=async()=>{profile={name:$('#teacherName').value.trim(),school:$('#schoolName').value.trim()||'Minha escola',role:$('#userRole').value};await put('settings',{key:'profile',value:profile});updateProfile();$('#profileDialog').close();toast('Perfil guardado neste dispositivo.')};$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');$('#nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)setPage(b.dataset.page)});
 function connection(){const on=navigator.onLine;$('#connectionText').textContent=on?'Ligação disponível':'Sem internet · modo local';$('#connectionDot').parentElement.classList.toggle('online',on);$('#statusPill').textContent=on?'● Ligação disponível':'● Modo offline'}window.addEventListener('online',connection);window.addEventListener('offline',connection);
-(async()=>{try{if(!('indexedDB'in window))throw new Error('Este navegador não suporta armazenamento local.');db=await openDB();await loadSettings();connection();setPage('dashboard');if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){$('#content').innerHTML='<div class="notice">Não foi possível iniciar o armazenamento local neste navegador. Experimente uma versão atualizada do Chrome, Safari ou Edge.</div>';console.error(e)}})();
+(async()=>{
+  try {
+    if(!('indexedDB' in window))
+      throw new Error('Este navegador não suporta armazenamento local.');
+
+    db = await openDB();
+    await loadSettings();
+    connection();
+    setPage('dashboard');
+
+    if(supabaseClient){
+      const { error } = await supabaseClient
+        .from('profiles')
+        .select('id')
+        .limit(1);
+
+      if(error){
+        console.error('Erro Supabase:', error);
+      } else {
+        console.log('EduNexa ligada ao Supabase com sucesso!');
+      }
+    }
+
+    if('serviceWorker' in navigator && location.protocol !== 'file:'){
+      navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    }
+
+  } catch(e) {
+    $('#content').innerHTML =
+      '<div class="notice">Não foi possível iniciar o armazenamento local neste navegador.</div>';
+    console.error(e);
+  }
+})();
