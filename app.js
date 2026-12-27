@@ -25,30 +25,45 @@ $('#profileBtn').onclick=profileDialog;$('#saveProfile').onclick=async()=>{profi
 function connection(){const on=navigator.onLine;$('#connectionText').textContent=on?'Ligação disponível':'Sem internet · modo local';$('#connectionDot').parentElement.classList.toggle('online',on);$('#statusPill').textContent=on?'● Ligação disponível':'● Modo offline'}window.addEventListener('online',connection);window.addEventListener('offline',connection);
 (async()=>{
   try {
-    if(!('indexedDB' in window))
+    if(!('indexedDB' in window)){
       throw new Error('Este navegador não suporta armazenamento local.');
+    }
 
     db = await openDB();
     await loadSettings();
     connection();
     setPage('dashboard');
 
-    if(supabaseClient){
-      const { error } = await supabaseClient
-        .from('profiles')
-        .select('id')
-        .limit(1);
+    const statusBox = document.createElement('div');
+    statusBox.className = 'notice';
+    statusBox.textContent = 'A verificar ligação ao Supabase...';
+    $('#content').prepend(statusBox);
 
-      if(error){
-        console.error('Erro Supabase:', error);
-      } else {
-       $('#content').insertAdjacentHTML('afterbegin',
-  '<div class="notice">EduNexa ligada ao Supabase com sucesso!</div>');
+    if(!supabaseClient){
+      statusBox.textContent = 'Biblioteca Supabase não disponível. Verifique a ligação do script.';
+    } else {
+      try {
+        const { error } = await supabaseClient
+          .from('profiles')
+          .select('id')
+          .limit(1);
+
+        if(error){
+          statusBox.textContent = 'Erro na ligação Supabase: ' + error.message;
+          console.error('Erro Supabase:', error);
+        } else {
+          statusBox.textContent = 'EduNexa ligada ao Supabase com sucesso!';
+        }
+      } catch(error) {
+        statusBox.textContent = 'Falha ao contactar o Supabase. Verifique a internet.';
+        console.error('Falha Supabase:', error);
       }
     }
 
     if('serviceWorker' in navigator && location.protocol !== 'file:'){
-      navigator.serviceWorker.register('./sw.js').catch(()=>{});
+      navigator.serviceWorker.register('./sw.js').catch(error=>{
+        console.error('Erro no Service Worker:', error);
+      });
     }
 
   } catch(e) {
