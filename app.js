@@ -158,10 +158,9 @@ function showAuth(message = '') {
   document.getElementById('registerMode').onclick =
     () => setAuthMode('register');
 
-  document.getElementById('accountType').onchange = () => {
-    schoolField.hidden =
-      document.getElementById('accountType').value !== 'school';
-  };
+  document.getElementById('accountType').addEventListener('change', function () {
+  schoolField.hidden = this.value !== 'school';
+});
 
   if (message) {
     msg.hidden = false;
