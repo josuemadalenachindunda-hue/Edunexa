@@ -42,49 +42,363 @@ function about(root){root.innerHTML=`<div class="about-hero"><span class="eyebro
 function profileDialog(){const dlg=$('#profileDialog');$('#teacherName').value=profile.name||'';$('#schoolName').value=profile.school||'';$('#userRole').value=profile.role||'Professor';dlg.showModal()}
 $('#profileBtn').onclick=profileDialog;$('#saveProfile').onclick=async()=>{profile={name:$('#teacherName').value.trim(),school:$('#schoolName').value.trim()||'Minha escola',role:$('#userRole').value};await put('settings',{key:'profile',value:profile});updateProfile();$('#profileDialog').close();toast('Perfil guardado neste dispositivo.')};$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');$('#nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)setPage(b.dataset.page)});
 function connection(){const on=navigator.onLine;$('#connectionText').textContent=on?'Ligação disponível':'Sem internet · modo local';$('#connectionDot').parentElement.classList.toggle('online',on);$('#statusPill').textContent=on?'● Ligação disponível':'● Modo offline'}window.addEventListener('online',connection);window.addEventListener('offline',connection);
-(async()=>{
-  try {
-    if(!('indexedDB' in window)){
-      throw new Error('Este navegador não suporta armazenamento local.');
+let currentUser = null;
+let appStarted = false;
+
+function showAuth(message = '') {
+  document.body.classList.add('auth-mode');
+
+  let screen = document.getElementById('authScreen');
+
+  if (!screen) {
+    screen = document.createElement('section');
+    screen.id = 'authScreen';
+    document.body.prepend(screen);
+  }
+
+  screen.innerHTML = `
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo">E</div>
+        <h1>EduNexa</h1>
+        <p>Educação e tecnologia</p>
+      </div>
+
+      <h2 id="authTitle">Entrar na EduNexa</h2>
+
+      <div class="auth-switch">
+        <button type="button" id="loginMode" class="btn primary">
+          Entrar
+        </button>
+        <button type="button" id="registerMode" class="btn">
+          Criar conta
+        </button>
+      </div>
+
+      <form id="authForm">
+        <div class="field" id="nameField" hidden>
+          <label>Nome completo</label>
+          <input id="authName" type="text"
+            placeholder="Nome completo">
+        </div>
+
+        <div class="field">
+          <label>Endereço de e-mail</label>
+          <input id="authEmail" type="email"
+            required placeholder="exemplo@email.com">
+        </div>
+
+        <div class="field">
+          <label>Palavra-passe</label>
+          <input id="authPassword" type="password"
+            required minlength="6" placeholder="Mínimo de 6 caracteres">
+        </div>
+
+        <div class="field" id="accountTypeField" hidden>
+          <label>Tipo de conta</label>
+          <select id="accountType">
+            <option value="teacher">Professor</option>
+            <option value="school">Responsável de escola</option>
+          </select>
+        </div>
+
+        <div class="field" id="schoolField" hidden>
+          <label>Nome da escola</label>
+          <input id="authSchool" type="text"
+            placeholder="Nome da instituição">
+        </div>
+
+        <button class="btn primary auth-submit" type="submit">
+          Entrar
+        </button>
+      </form>
+
+      <p id="authMessage" class="notice" hidden></p>
+    </div>
+  `;
+
+  const form = document.getElementById('authForm');
+  const nameField = document.getElementById('nameField');
+  const typeField = document.getElementById('accountTypeField');
+  const schoolField = document.getElementById('schoolField');
+  const submit = form.querySelector('button[type="submit"]');
+  const title = document.getElementById('authTitle');
+  const msg = document.getElementById('authMessage');
+
+  let mode = 'login';
+
+  function setAuthMode(nextMode) {
+    mode = nextMode;
+    const registering = mode === 'register';
+
+    title.textContent = registering
+      ? 'Criar conta na EduNexa'
+      : 'Entrar na EduNexa';
+
+    nameField.hidden = !registering;
+    typeField.hidden = !registering;
+
+    schoolField.hidden = !registering ||
+      document.getElementById('accountType').value !== 'school';
+
+    submit.textContent = registering ? 'Criar conta' : 'Entrar';
+
+    document.getElementById('loginMode').classList.toggle(
+      'primary', !registering
+    );
+
+    document.getElementById('registerMode').classList.toggle(
+      'primary', registering
+    );
+  }
+
+  document.getElementById('loginMode').onclick =
+    () => setAuthMode('login');
+
+  document.getElementById('registerMode').onclick =
+    () => setAuthMode('register');
+
+  document.getElementById('accountType').onchange = () => {
+    schoolField.hidden =
+      document.getElementById('accountType').value !== 'school';
+  };
+
+  if (message) {
+    msg.hidden = false;
+    msg.textContent = message;
+  }
+
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+
+    if (!supabaseClient) {
+      msg.hidden = false;
+      msg.textContent = 'Não foi possível ligar ao Supabase.';
+      return;
     }
 
-    db = await openDB();
-    await loadSettings();
+    submit.disabled = true;
+    submit.textContent = 'A processar...';
+    msg.hidden = true;
+
+    try {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+
+      if (mode === 'register') {
+        const name = document.getElementById('authName').value.trim();
+        const type = document.getElementById('accountType').value;
+        const schoolName = document.getElementById('authSchool').value.trim();
+
+        if (!name) throw new Error('Introduza o seu nome completo.');
+
+        if (type === 'school' && !schoolName) {
+          throw new Error('Introduza o nome da escola.');
+        }
+
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: name,
+              account_type: type,
+              school_name: type === 'school' ? schoolName : ''
+            }
+          }
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          await startApp(data.session.user);
+        } else {
+          msg.hidden = false;
+          msg.textContent =
+            'Conta criada. Confirme o seu e-mail, se solicitado, e depois entre na EduNexa.';
+          setAuthMode('login');
+        }
+
+      } else {
+        const { data, error } =
+          await supabaseClient.auth.signInWithPassword({
+            email,
+            password
+          });
+
+        if (error) throw error;
+
+        await startApp(data.user);
+      }
+
+    } catch (error) {
+      msg.hidden = false;
+      msg.textContent = error.message || 'Ocorreu um erro.';
+    } finally {
+      submit.disabled = false;
+      submit.textContent = mode === 'register'
+        ? 'Criar conta'
+        : 'Entrar';
+    }
+  };
+}
+
+async function startApp(user) {
+  currentUser = user;
+
+  if (appStarted) return;
+  appStarted = true;
+
+  document.getElementById('authScreen')?.remove();
+  document.body.classList.remove('auth-mode');
+
+  try {
+    if (!db) {
+      db = await openDB();
+      await loadSettings();
+    }
+
+    const metadata = user.user_metadata || {};
+
+    if (!profile.name) {
+      profile.name = metadata.full_name || '';
+    }
+
+    if (metadata.account_type === 'school') {
+      const { data: memberships, error: memberError } =
+        await supabaseClient
+          .from('school_members')
+          .select('school_id')
+          .eq('user_id', user.id)
+          .eq('role', 'owner')
+          .eq('status', 'active')
+          .limit(1);
+
+      if (memberError) throw memberError;
+
+      if (!memberships || memberships.length === 0) {
+        const { error: schoolError } = await supabaseClient.rpc(
+          'create_school_with_owner',
+          { p_school_name: metadata.school_name }
+        );
+
+        if (schoolError) throw schoolError;
+      }
+
+      profile.role = 'Responsável de escola';
+
+      const { data: schoolData } = await supabaseClient
+        .from('school_members')
+        .select('school_id')
+        .eq('user_id', user.id)
+        .eq('role', 'owner')
+        .eq('status', 'active')
+        .limit(1);
+
+      if (schoolData && schoolData.length) {
+        const { data: school } = await supabaseClient
+          .from('schools')
+          .select('name')
+          .eq('id', schoolData[0].school_id)
+          .maybeSingle();
+
+        if (school) profile.school = school.name;
+      }
+    } else {
+      profile.role = 'Professor';
+    }
+
+    await put('settings', {
+      key: 'profile',
+      value: profile
+    });
+
+    updateProfile();
     connection();
     await setPage('dashboard');
 
-    const statusBox = document.createElement('div');
-    statusBox.className = 'notice';
-    statusBox.textContent = 'A verificar ligação ao Supabase...';
-    $('#content').prepend(statusBox);
+    let logout = document.getElementById('logoutBtn');
 
-    if(!supabaseClient){
-      statusBox.textContent = 'Biblioteca Supabase não disponível. Verifique a ligação do script.';
-    } else {
-      try {
-        const { error } = await supabaseClient.auth.getSession();
+    if (!logout) {
+      logout = document.createElement('button');
+      logout.id = 'logoutBtn';
+      logout.className = 'btn';
+      logout.textContent = 'Terminar sessão';
+      $('#connectionBar')?.appendChild(logout);
 
-        if(error){
-          statusBox.textContent = 'Erro na ligação Supabase: ' + error.message;
-          console.error('Erro Supabase:', error);
-        } else {
-          statusBox.textContent = 'EduNexa ligada ao Supabase com sucesso!';
-        }
-      } catch(error) {
-        statusBox.textContent = 'Falha ao contactar o Supabase. Verifique a internet.';
-        console.error('Falha Supabase:', error);
+      if (!$('#connectionBar')) {
+        $('.connection-bar').appendChild(logout);
       }
+
+      logout.onclick = async () => {
+        const { error } = await supabaseClient.auth.signOut();
+
+        if (error) {
+          toast('Não foi possível terminar a sessão.');
+          return;
+        }
+
+        currentUser = null;
+        appStarted = false;
+        logout.remove();
+        showAuth('Sessão terminada.');
+      };
     }
 
-    if('serviceWorker' in navigator && location.protocol !== 'file:'){
-      navigator.serviceWorker.register('./sw.js').catch(error=>{
-        console.error('Erro no Service Worker:', error);
-      });
+    const oldNotice = $('#content .auth-success');
+    if (oldNotice) oldNotice.remove();
+
+    const notice = document.createElement('div');
+    notice.className = 'notice auth-success';
+    notice.textContent = 'Sessão iniciada com sucesso na EduNexa.';
+    $('#content').prepend(notice);
+
+  } catch (error) {
+    appStarted = false;
+    showAuth('Erro ao preparar a conta: ' + error.message);
+    console.error('Erro ao iniciar a EduNexa:', error);
+  }
+}(async () => {
+  try {
+    if (!('indexedDB' in window)) {
+      throw new Error('Este navegador não suporta armazenamento local.');
     }
 
-  } catch(e) {
-    $('#content').innerHTML =
-      '<div class="notice">Não foi possível iniciar o armazenamento local neste navegador.</div>';
-    console.error(e);
+    if (!supabaseClient) {
+      throw new Error('A ligação ao Supabase não está disponível.');
+    }
+
+    const { data, error } = await supabaseClient.auth.getSession();
+
+    if (error) throw error;
+
+    if (data.session) {
+      await startApp(data.session.user);
+    } else {
+      showAuth();
+    }
+
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        currentUser = null;
+        appStarted = false;
+        showAuth('Sessão terminada.');
+      }
+    });
+
+    if ('serviceWorker' in navigator &&
+        location.protocol !== 'file:') {
+      navigator.serviceWorker.register('./sw.js')
+        .catch(error => console.error(error));
+    }
+
+  } catch (error) {
+    console.error(error);
+    document.body.insertAdjacentHTML(
+      'afterbegin',
+      '<div class="notice">Erro ao iniciar a EduNexa: ' +
+      esc(error.message) +
+      '</div>'
+    );
   }
 })();
