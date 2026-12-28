@@ -988,3 +988,78 @@ dialog::backdrop {
     box-shadow: none;
   }
 }
+/* AUTENTICAÇÃO EDUNEXA */
+
+body.auth-mode .app-shell {
+  display: none;
+}
+
+.auth-screen {
+  min-height: 100vh;
+}
+
+#authScreen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: linear-gradient(135deg, #173b65, #2563a8);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 30px;
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 15px 45px #0003;
+}
+
+.auth-brand {
+  text-align: center;
+  margin-bottom: 25px;
+}
+
+.auth-brand .brand-logo {
+  margin: auto;
+  background: var(--primary-light);
+}
+
+.auth-brand h1 {
+  margin-bottom: 0;
+  color: var(--primary-dark);
+}
+
+.auth-brand p {
+  color: var(--muted);
+  margin-top: 5px;
+}
+
+.auth-card h2 {
+  text-align: center;
+}
+
+.auth-switch {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.auth-switch button {
+  flex: 1;
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 8px;
+}
+
+#logoutBtn {
+  margin-left: auto;
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 22px 17px;
+  }
+}
