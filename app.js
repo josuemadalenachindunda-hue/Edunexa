@@ -1,26 +1,41 @@
 
 /* =========================================================
    EDUNEXA — APLICAÇÃO PRINCIPAL
-   Autenticação, funcionamento offline e gestão pedagógica
+   Versão reconstruída
+   Angola | Online e offline
+   ========================================================= */
+
+'use strict';
+
+/* =========================================================
+   1. CONFIGURAÇÃO
    ========================================================= */
 
 const SUPABASE_URL = 'https://rcasluwylfkjxnasrisi.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_15HVjxmCRbUvlpz_DnpigQ_M2DI816C';
 
 const supabaseClient = window.supabase
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    })
   : null;
 
 const DB_NAME = 'edunexa-local';
 const DB_VERSION = 1;
 
-let db;
+let db = null;
 let currentPage = 'dashboard';
 let currentUser = null;
 let appStarted = false;
-let activeSchoolId = null;
 let activeMembership = null;
+let activeSchoolId = null;
 let accountRole = 'teacher';
+let editingPlanId = null;
+let remotePlans = [];
 
 let profile = {
   name: '',
@@ -76,66 +91,94 @@ const seedResources = [
 ];
 
 /* =========================================================
-   UTILITÁRIOS
+   2. FUNÇÕES GERAIS
    ========================================================= */
 
 function esc(value = '') {
-  return String(value).replace(/[&<>"']/g, char => ({
+  return String(value).replace(/[&<>"']/g, character => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
     "'": '&#39;'
-  }[char]));
+  })[character]);
 }
 
 function date(value) {
   if (!value) return '—';
 
-  return new Date(value).toLocaleDateString('pt-PT', {
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) return '—';
+
+  return parsed.toLocaleDateString('pt-PT', {
     day: '2-digit',
     month: 'short',
     year: 'numeric'
   });
 }
 
+function makeId() {
+  if (window.crypto && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+
+  return 'plan-' + Date.now() + '-' +
+    Math.random().toString(16).slice(2);
+}
+
 function toast(message) {
   const element = $('#toast');
 
   if (!element) {
-    alert(message);
+    console.log(message);
     return;
   }
 
   element.textContent = message;
   element.classList.add('show');
 
-  setTimeout(() => element.classList.remove('show'), 3000);
+  window.setTimeout(() => {
+    element.classList.remove('show');
+  }, 3000);
+}
+
+function isOnline() {
+  return navigator.onLine;
 }
 
 function isManager() {
-  return ['owner', 'admin', 'coordinator'].includes(
-    activeMembership?.role
-  ) && activeMembership?.status === 'active';
+  return Boolean(
+    activeMembership &&
+    activeMembership.status === 'active' &&
+    ['owner', 'admin', 'coordinator'].includes(
+      activeMembership.role
+    )
+  );
+}
+
+function showError(message) {
+  console.error(message);
+  toast(message);
 }
 
 /* =========================================================
-   BASE DE DADOS LOCAL — FUNCIONAMENTO OFFLINE
+   3. BASE DE DADOS LOCAL — INDEXEDDB
    ========================================================= */
 
 function openDB() {
   return new Promise((resolve, reject) => {
     const requestDB = indexedDB.open(DB_NAME, DB_VERSION);
 
-    requestDB.onupgradeneeded = () => {
-      const database = requestDB.result;
+    requestDB.onupgradeneeded = event => {
+      const database = event.target.result;
 
       if (!database.objectStoreNames.contains('plans')) {
-        const store = database.createObjectStore('plans', {
+        const plans = database.createObjectStore('plans', {
           keyPath: 'id'
         });
 
-        store.createIndex('updatedAt', 'updatedAt');
+        plans.createIndex('updatedAt', 'updatedAt');
       }
 
       if (!database.objectStoreNames.contains('settings')) {
@@ -151,12 +194,27 @@ function openDB() {
       }
     };
 
-    requestDB.onsuccess = () => resolve(requestDB.result);
-    requestDB.onerror = () => reject(requestDB.error);
+    requestDB.onsuccess = () => {
+      resolve(requestDB.result);
+    };
+
+    requestDB.onerror = () => {
+      reject(requestDB.error);
+    };
+
+    requestDB.onblocked = () => {
+      reject(new Error(
+        'A base de dados local está bloqueada por outra janela.'
+      ));
+    };
   });
 }
 
 function store(name, mode = 'readonly') {
+  if (!db) {
+    throw new Error('A base de dados local ainda não foi aberta.');
+  }
+
   return db.transaction(name, mode).objectStore(name);
 }
 
@@ -180,9 +238,11 @@ async function remove(name, id) {
 }
 
 async function loadSettings() {
-  const saved = await request(store('settings').get('profile'));
+  const saved = await request(
+    store('settings').get('profile')
+  );
 
-  if (saved?.value) {
+  if (saved && saved.value) {
     profile = {
       ...profile,
       ...saved.value
@@ -192,17 +252,32 @@ async function loadSettings() {
   updateProfile();
 }
 
+async function saveSettings() {
+  await put('settings', {
+    key: 'profile',
+    value: profile
+  });
+}
+
+/* =========================================================
+   4. PERFIL E ESTADO DA LIGAÇÃO
+   ========================================================= */
+
 function updateProfile() {
-  if ($('#schoolLabel')) {
-    $('#schoolLabel').textContent = profile.school || 'Minha escola';
+  const schoolLabel = $('#schoolLabel');
+  const profileLabel = $('#profileLabel');
+  const profileBtn = $('#profileBtn');
+
+  if (schoolLabel) {
+    schoolLabel.textContent = profile.school || 'Minha escola';
   }
 
-  if ($('#profileLabel')) {
-    $('#profileLabel').textContent = profile.role || 'Professor';
+  if (profileLabel) {
+    profileLabel.textContent = profile.role || 'Professor';
   }
 
-  if ($('#profileBtn')) {
-    $('#profileBtn').textContent = (profile.name || 'JM')
+  if (profileBtn) {
+    profileBtn.textContent = (profile.name || 'JM')
       .split(/\s+/)
       .map(part => part[0])
       .join('')
@@ -211,13 +286,62 @@ function updateProfile() {
   }
 }
 
+function connection() {
+  const online = isOnline();
+
+  const text = $('#connectionText');
+  const dot = $('#connectionDot');
+  const pill = $('#statusPill');
+
+  if (text) {
+    text.textContent = online
+      ? 'Ligação disponível'
+      : 'Sem internet · modo local';
+  }
+
+  if (dot && dot.parentElement) {
+    dot.parentElement.classList.toggle('online', online);
+  }
+
+  if (pill) {
+    pill.textContent = online
+      ? '● Ligação disponível'
+      : '● Modo offline';
+  }
+}
+
+window.addEventListener('online', () => {
+  connection();
+  toast('Ligação à internet restabelecida.');
+
+  if (currentUser) {
+    loadRemotePlans().catch(console.error);
+  }
+});
+
+window.addEventListener('offline', () => {
+  connection();
+  toast('A EduNexa continua disponível em modo local.');
+});
+
 /* =========================================================
-   NAVEGAÇÃO
+   5. NAVEGAÇÃO
    ========================================================= */
 
 async function setPage(page) {
+  const allowedPages = [
+    'dashboard',
+    'planner',
+    'plans',
+    'library',
+    'management',
+    'about'
+  ];
+
+  if (!allowedPages.includes(page)) return;
+
   if (page === 'management' && !isManager()) {
-    toast('Esta área está reservada à direção pedagógica.');
+    toast('Esta área está reservada à gestão da escola.');
     return;
   }
 
@@ -240,7 +364,7 @@ async function setPage(page) {
   };
 
   if ($('#pageHeading')) {
-    $('#pageHeading').textContent = names[page] || 'EduNexa';
+    $('#pageHeading').textContent = names[page];
   }
 
   $('#sidebar')?.classList.remove('open');
@@ -253,24 +377,46 @@ async function render() {
 
   if (!root) return;
 
-  if (currentPage === 'dashboard') return dashboard(root);
-  if (currentPage === 'planner') return planner(root);
-  if (currentPage === 'plans') return plansPage(root);
-  if (currentPage === 'library') return library(root);
-  if (currentPage === 'management') return management(root);
-  if (currentPage === 'about') return about(root);
+  try {
+    if (currentPage === 'dashboard') {
+      await dashboard(root);
+    } else if (currentPage === 'planner') {
+      await planner(root);
+    } else if (currentPage === 'plans') {
+      await plansPage(root);
+    } else if (currentPage === 'library') {
+      library(root);
+    } else if (currentPage === 'management') {
+      await management(root);
+    } else if (currentPage === 'about') {
+      about(root);
+    }
+  } catch (error) {
+    console.error('Erro ao apresentar a página:', error);
+
+    root.innerHTML = `
+      <div class="card">
+        <h2>Não foi possível abrir esta página.</h2>
+        <p>${esc(error.message)}</p>
+        <button class="btn primary" id="retryPage">
+          Tentar novamente
+        </button>
+      </div>
+    `;
+
+    $('#retryPage').onclick = render;
+  }
 }
 
 /* =========================================================
-   PAINEL INICIAL
+   6. PAINEL INICIAL
    ========================================================= */
 
 async function dashboard(root) {
-  const all = await getAll('plans');
+  const all = (await getAll('plans'))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 
-  const recent = all
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 4);
+  const recent = all.slice(0, 4);
 
   root.innerHTML = `
     <div class="welcome">
@@ -280,7 +426,8 @@ async function dashboard(root) {
           ? ', ' + esc(profile.name.split(' ')[0])
           : ''}.</h1>
         <p class="sub">
-          Organize o ensino, prepare as aulas e acompanhe o trabalho pedagógico.
+          Organize o ensino, prepare as aulas e acompanhe o
+          trabalho pedagógico.
         </p>
       </div>
 
@@ -293,21 +440,23 @@ async function dashboard(root) {
       <div class="card">
         <span class="stat-label">Planificações guardadas</span>
         <div class="stat-value">${all.length}</div>
-        <span class="stat-foot">Neste dispositivo</span>
+        <span class="stat-foot">Disponíveis neste dispositivo</span>
       </div>
 
       <div class="card">
         <span class="stat-label">Estado da ligação</span>
         <div class="stat-value" style="font-size:20px">
-          ${navigator.onLine ? 'Online' : 'Offline'}
+          ${isOnline() ? 'Online' : 'Offline'}
         </div>
-        <span class="stat-foot">Acesso às funções locais</span>
+        <span class="stat-foot">
+          As funções locais continuam disponíveis
+        </span>
       </div>
 
       <div class="card">
         <span class="stat-label">Biblioteca inicial</span>
         <div class="stat-value">${seedResources.length}</div>
-        <span class="stat-foot">Guias pedagógicos</span>
+        <span class="stat-foot">Guias pedagógicos de referência</span>
       </div>
     </div>
 
@@ -323,14 +472,16 @@ async function dashboard(root) {
             <div class="quick-icon">✎</div>
             <div style="flex:1">
               <strong>${esc(plan.topic)}</strong>
-              <small>${esc(plan.grade)} · ${esc(plan.subject)}</small>
+              <small>
+                ${esc(plan.grade)} · ${esc(plan.subject)}
+              </small>
             </div>
             <span class="tag">${date(plan.updatedAt)}</span>
           </div>
         `).join('') : `
           <div class="empty">
-            Ainda não existem planificações.
-            <br>Crie a primeira para começar.
+            Ainda não existem planificações.<br>
+            Crie a primeira para começar.
           </div>
         `}
       </div>
@@ -354,33 +505,27 @@ async function dashboard(root) {
           </span>
         </button>
 
-        ${isManager() ? `
-          <button class="quick" id="quickManagement">
-            <span class="quick-icon">▤</span>
-            <span>
-              <strong>Gestão pedagógica</strong>
-              <small>Acompanhar a escola</small>
-            </span>
-          </button>
-        ` : ''}
-
         <div class="notice">
-          Os planos são guardados localmente. Quando existir internet,
-          poderá submetê-los à direção da escola.
+          Os planos são guardados localmente.
+          A sincronização com a escola depende da ligação
+          e da associação a uma instituição.
         </div>
       </div>
     </div>
   `;
 
-  $('#newPlan').onclick = $('#quickPlanner').onclick =
-    () => setPage('planner');
+  $('#newPlan').onclick = () => {
+    editingPlanId = null;
+    setPage('planner');
+  };
+
+  $('#quickPlanner').onclick = () => {
+    editingPlanId = null;
+    setPage('planner');
+  };
 
   $('#allPlans').onclick = () => setPage('plans');
   $('#quickLibrary').onclick = () => setPage('library');
-
-  if ($('#quickManagement')) {
-    $('#quickManagement').onclick = () => setPage('management');
-  }
 
   root.querySelectorAll('[data-open-plan]').forEach(element => {
     element.onclick = async () => {
@@ -391,17 +536,22 @@ async function dashboard(root) {
 }
 
 /* =========================================================
-   PLANIFICADOR
+   7. PLANIFICADOR DE AULAS
    ========================================================= */
 
-function planner(root) {
+async function planner(root) {
+  const editing = editingPlanId
+    ? await request(store('plans').get(editingPlanId))
+    : null;
+
   root.innerHTML = `
     <div class="welcome">
       <div>
         <span class="eyebrow">PREPARAÇÃO PEDAGÓGICA</span>
-        <h1>Planificador de aulas</h1>
+        <h1>${editing ? 'Editar planificação' : 'Planificador de aulas'}</h1>
         <p class="sub">
-          Organize os elementos essenciais da sua aula.
+          Preencha os elementos essenciais da sua aula.
+          O plano será guardado neste dispositivo.
         </p>
       </div>
     </div>
@@ -421,44 +571,33 @@ function planner(root) {
             <label for="level">Nível de ensino</label>
             <select id="level">
               <option>Educação pré-escolar</option>
-              <option selected>Ensino Primário</option>
+              <option>Ensino Primário</option>
               <option>Ensino Secundário – I ciclo</option>
             </select>
           </div>
 
           <div class="field">
             <label for="grade">Classe / grupo</label>
-            <select id="grade">
-              <option>Creche</option>
-              <option>Jardim de infância</option>
-              <option>Iniciação</option>
-              <option selected>1.ª classe</option>
-              <option>2.ª classe</option>
-              <option>3.ª classe</option>
-              <option>4.ª classe</option>
-              <option>5.ª classe</option>
-              <option>6.ª classe</option>
-              <option>7.ª classe</option>
-              <option>8.ª classe</option>
-              <option>9.ª classe</option>
-            </select>
+            <select id="grade"></select>
           </div>
 
           <div class="field">
             <label for="subject">Disciplina / área</label>
-            <input id="subject" required placeholder="Ex.: Estudo do Meio">
+            <input id="subject" required
+              placeholder="Ex.: Estudo do Meio">
           </div>
 
           <div class="field full">
             <label for="topic">Tema / conteúdo</label>
-            <input id="topic" required placeholder="Ex.: O meu corpo">
+            <input id="topic" required
+              placeholder="Ex.: O meu corpo">
           </div>
 
           <div class="field">
             <label for="duration">Duração</label>
             <select id="duration">
               <option>30 minutos</option>
-              <option selected>45 minutos</option>
+              <option>45 minutos</option>
               <option>60 minutos</option>
               <option>90 minutos</option>
             </select>
@@ -471,33 +610,45 @@ function planner(root) {
 
           <div class="field full">
             <label for="objective">Objetivos de aprendizagem</label>
-            <textarea id="objective" placeholder="O que se espera que os alunos aprendam?"></textarea>
+            <textarea id="objective"
+              placeholder="O que se espera que os alunos saibam ou consigam fazer?"></textarea>
           </div>
 
           <div class="field">
             <label for="methods">Métodos e estratégias</label>
-            <textarea id="methods" placeholder="Ex.: observação, demonstração..."></textarea>
+            <textarea id="methods"
+              placeholder="Ex.: observação, elaboração conjunta, demonstração"></textarea>
           </div>
 
           <div class="field">
             <label for="resources">Meios de ensino</label>
-            <textarea id="resources" placeholder="Ex.: quadro, cartazes..."></textarea>
+            <textarea id="resources"
+              placeholder="Ex.: quadro, cartazes, objetos concretos"></textarea>
           </div>
 
           <div class="field full">
-            <label for="activities">Atividades / desenvolvimento da aula</label>
-            <textarea id="activities" placeholder="Motivação, desenvolvimento e consolidação..."></textarea>
+            <label for="activities">
+              Atividades / desenvolvimento da aula
+            </label>
+            <textarea id="activities"
+              placeholder="Motivação, desenvolvimento, consolidação e avaliação..."></textarea>
           </div>
 
           <div class="field full">
-            <label for="evaluation">Avaliação das aprendizagens</label>
-            <textarea id="evaluation" placeholder="Como verificará a aprendizagem?"></textarea>
+            <label for="evaluation">
+              Avaliação das aprendizagens
+            </label>
+            <textarea id="evaluation"
+              placeholder="Como verificará se os objetivos foram alcançados?"></textarea>
           </div>
 
         </div>
 
         <div class="form-actions">
-          <button type="reset" class="btn">Limpar</button>
+          <button type="button" class="btn" id="cancelPlan">
+            Cancelar
+          </button>
+
           <button class="btn primary" type="submit">
             Guardar planificação
           </button>
@@ -506,25 +657,68 @@ function planner(root) {
     </div>
   `;
 
-  $('#level').onchange = () => {
-    const level = $('#level').value;
+  const level = $('#level');
+  const grade = $('#grade');
 
-    const grades = level.includes('pré-escolar')
-      ? ['Creche', 'Jardim de infância', 'Iniciação']
-      : level.includes('Primário')
-        ? ['1.ª classe', '2.ª classe', '3.ª classe', '4.ª classe', '5.ª classe', '6.ª classe']
-        : ['7.ª classe', '8.ª classe', '9.ª classe'];
+  function updateGrades(selected = '') {
+    let values;
 
-    $('#grade').innerHTML = grades
-      .map(value => `<option>${value}</option>`)
-      .join('');
+    if (level.value.includes('pré-escolar')) {
+      values = ['Creche', 'Jardim de infância', 'Iniciação'];
+    } else if (level.value.includes('Primário')) {
+      values = [
+        '1.ª classe',
+        '2.ª classe',
+        '3.ª classe',
+        '4.ª classe',
+        '5.ª classe',
+        '6.ª classe'
+      ];
+    } else {
+      values = ['7.ª classe', '8.ª classe', '9.ª classe'];
+    }
+
+    grade.innerHTML = values.map(value => `
+      <option ${value === selected ? 'selected' : ''}>
+        ${value}
+      </option>
+    `).join('');
+  }
+
+  level.onchange = () => updateGrades();
+
+  if (editing) {
+    level.value = editing.level;
+  }
+
+  updateGrades(editing?.grade || '');
+
+  if (editing) {
+    $('#country').value = editing.country || 'Angola';
+    $('#subject').value = editing.subject || '';
+    $('#topic').value = editing.topic || '';
+    $('#duration').value = editing.duration || '45 minutos';
+    $('#date').value = editing.date || '';
+    $('#objective').value = editing.objective || '';
+    $('#methods').value = editing.methods || '';
+    $('#resources').value = editing.resources || '';
+    $('#activities').value = editing.activities || '';
+    $('#evaluation').value = editing.evaluation || '';
+  }
+
+  $('#cancelPlan').onclick = () => {
+    editingPlanId = null;
+    setPage('plans');
   };
 
   $('#planForm').onsubmit = async event => {
     event.preventDefault();
 
+    const now = Date.now();
+
     const plan = {
-      id: crypto.randomUUID(),
+      ...(editing || {}),
+      id: editing?.id || makeId(),
       country: $('#country').value,
       level: $('#level').value,
       grade: $('#grade').value,
@@ -537,22 +731,31 @@ function planner(root) {
       resources: $('#resources').value.trim(),
       activities: $('#activities').value.trim(),
       evaluation: $('#evaluation').value.trim(),
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      syncStatus: 'local',
-      remoteId: null
+      createdAt: editing?.createdAt || now,
+      updatedAt: now,
+      syncStatus: editing?.remoteId ? 'updated' : 'local',
+      status: editing?.remoteId ? 'returned' : 'draft'
     };
 
-    await put('plans', plan);
+    try {
+      await put('plans', plan);
 
-    toast('Planificação guardada neste dispositivo.');
+      if (plan.remoteId && isOnline() && currentUser) {
+        await updateRemotePlan(plan);
+      }
 
-    await setPage('plans');
+      editingPlanId = null;
+      toast('Planificação guardada com sucesso.');
+      await setPage('plans');
+
+    } catch (error) {
+      showError('Não foi possível guardar: ' + error.message);
+    }
   };
 }
 
 /* =========================================================
-   PLANIFICAÇÕES DO PROFESSOR
+   8. LISTA DE PLANIFICAÇÕES
    ========================================================= */
 
 async function plansPage(root) {
@@ -565,144 +768,8 @@ async function plansPage(root) {
         <span class="eyebrow">ARQUIVO DO PROFESSOR</span>
         <h1>Minhas planificações</h1>
         <p class="sub">
-          Consulte os seus planos e acompanhe a revisão da direção.
+          Consulte, edite, imprima e acompanhe os seus planos.
         </p>
       </div>
 
-      <button class="btn primary" id="addPlan">
-        ＋ Nova planificação
-      </button>
-    </div>
-
-    <div class="card">
-      ${all.length ? `
-        <div class="table-wrap">
-          <table class="plans-table">
-            <thead>
-              <tr>
-                <th>TEMA</th>
-                <th>CLASSE</th>
-                <th>DISCIPLINA</th>
-                <th>ATUALIZADO</th>
-                <th>ESTADO</th>
-                <th>AÇÕES</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              ${all.map(plan => `
-                <tr>
-                  <td><strong>${esc(plan.topic)}</strong></td>
-                  <td>${esc(plan.grade)}</td>
-                  <td>${esc(plan.subject)}</td>
-                  <td>${date(plan.updatedAt)}</td>
-                  <td>
-                    <span class="tag">
-                      ${plan.remoteId
-                        ? esc(plan.status || 'Submetido')
-                        : 'Neste dispositivo'}
-                    </span>
-                  </td>
-                  <td>
-                    <button class="btn" data-view="${esc(plan.id)}">
-                      Abrir
-                    </button>
-
-                    ${!plan.remoteId ? `
-                      <button class="btn" data-submit="${esc(plan.id)}">
-                        Submeter
-                      </button>
-                    ` : ''}
-
-                    <button class="btn" data-delete="${esc(plan.id)}">
-                      Eliminar
-                    </button>
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      ` : `
-        <div class="empty">
-          Ainda não existem planificações guardadas.
-        </div>
-      `}
-    </div>
-
-    <div id="planDetail"></div>
-
-    <div class="card" style="margin-top:18px">
-      <h3>Associação à escola</h3>
-      <p class="sub">
-        Para submeter planos à direção, precisa de estar associado
-        a uma escola com aprovação da respetiva gestão.
-      </p>
-
-      ${activeMembership?.status === 'active'
-        ? `<div class="notice">Escola associada: ${esc(profile.school)}</div>`
-        : activeMembership?.status === 'pending'
-          ? `<div class="notice">O seu pedido de associação está pendente de aprovação.</div>`
-          : `
-            <div class="field">
-              <label for="schoolSearch">Procurar escola</label>
-              <input id="schoolSearch" placeholder="Escreva o nome da escola">
-            </div>
-
-            <button class="btn primary" id="searchSchools">
-              Procurar escolas
-            </button>
-
-            <div id="schoolResults"></div>
-          `}
-    </div>
-  `;
-
-  $('#addPlan').onclick = () => setPage('planner');
-
-  root.querySelectorAll('[data-view]').forEach(button => {
-    button.onclick = () => viewPlan(button.dataset.view);
-  });
-
-  root.querySelectorAll('[data-submit]').forEach(button => {
-    button.onclick = () => submitPlan(button.dataset.submit);
-  });
-
-  root.querySelectorAll('[data-delete]').forEach(button => {
-    button.onclick = async () => {
-      if (!confirm('Eliminar esta planificação deste dispositivo?')) return;
-
-      await remove('plans', button.dataset.delete);
-
-      toast('Planificação eliminada.');
-
-      await plansPage(root);
-    };
-  });
-
-  if ($('#searchSchools')) {
-    $('#searchSchools').onclick = searchSchools;
-  }
-
-  if (navigator.onLine && currentUser) {
-    loadRemotePlans().catch(error => {
-      console.error('Erro ao carregar planos online:', error);
-    });
-  }
-}
-
-/* =========================================================
-   DETALHES DE UMA PLANIFICAÇÃO
-   ========================================================= */
-
-async function viewPlan(id) {
-  const plan = await request(store('plans').get(id));
-
-  if (!plan) return;
-
-  const detail = $('#planDetail');
-
-  if (!detail) return;
-
-  detail.innerHTML = `
-    <div clas
+      <button class=
