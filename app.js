@@ -771,5 +771,717 @@ async function plansPage(root) {
           Consulte, edite, imprima e acompanhe os seus planos.
         </p>
       </div>
+      "btn primary" id="newPlan">
+        ＋ Nova planificação
+      </button>
+    </div>
 
-      <button class=
+    <div class="card">
+      ${all.length ? `
+        <div class="plan-list">
+          ${all.map(plan => `
+            <div class="quick">
+              <div class="quick-icon">✎</div>
+
+              <div style="flex:1">
+                <strong>${esc(plan.topic || 'Sem título')}</strong>
+                <small>
+                  ${esc(plan.grade || '')} ·
+                  ${esc(plan.subject || '')}
+                </small>
+                <small>
+                  Atualizada em ${date(plan.updatedAt)}
+                </small>
+              </div>
+
+              <span class="tag">
+                ${esc(plan.status || 'draft')}
+              </span>
+
+              <button class="btn"
+                data-view="${esc(plan.id)}">
+                Abrir
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      ` : `
+        <div class="empty">
+          Ainda não existem planificações guardadas.
+        </div>
+      `}
+    </div>
+  `;
+
+  $('#newPlan').onclick = () => {
+    editingPlanId = null;
+    setPage('planner');
+  };
+
+  root.querySelectorAll('[data-view]').forEach(button => {
+    button.onclick = () => viewPlan(button.dataset.view);
+  });
+}
+
+/* =========================================================
+   9. VISUALIZAR UMA PLANIFICAÇÃO
+   ========================================================= */
+
+async function viewPlan(id) {
+  const plan = await request(store('plans').get(id));
+
+  if (!plan) {
+    toast('Planificação não encontrada.');
+    return;
+  }
+
+  currentPage = 'plans';
+
+  const root = $('#content');
+
+  root.innerHTML = `
+    <div class="welcome">
+      <div>
+        <span class="eyebrow">DETALHES DA AULA</span>
+        <h1>${esc(plan.topic)}</h1>
+        <p class="sub">
+          ${esc(plan.grade)} · ${esc(plan.subject)}
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <p><strong>Nível:</strong> ${esc(plan.level)}</p>
+      <p><strong>Classe:</strong> ${esc(plan.grade)}</p>
+      <p><strong>Disciplina:</strong> ${esc(plan.subject)}</p>
+      <p><strong>Tema:</strong> ${esc(plan.topic)}</p>
+      <p><strong>Duração:</strong> ${esc(plan.duration)}</p>
+      <p><strong>Data:</strong> ${esc(plan.date)}</p>
+
+      <hr>
+
+      <h3>Objetivos</h3>
+      <p>${esc(plan.objective || 'Não preenchido')}</p>
+
+      <h3>Métodos e estratégias</h3>
+      <p>${esc(plan.methods || 'Não preenchido')}</p>
+
+      <h3>Meios de ensino</h3>
+      <p>${esc(plan.resources || 'Não preenchido')}</p>
+
+      <h3>Desenvolvimento da aula</h3>
+      <p>${esc(plan.activities || 'Não preenchido')}</p>
+
+      <h3>Avaliação</h3>
+      <p>${esc(plan.evaluation || 'Não preenchido')}</p>
+
+      <div class="form-actions">
+        <button class="btn" id="backPlans">Voltar</button>
+        <button class="btn primary" id="editPlan">Editar</button>
+        <button class="btn" id="deletePlan">Eliminar</button>
+      </div>
+    </div>
+  `;
+
+  $('#backPlans').onclick = () => setPage('plans');
+
+  $('#editPlan').onclick = () => {
+    editingPlanId = id;
+    setPage('planner');
+  };
+
+  $('#deletePlan').onclick = async () => {
+    if (!confirm('Deseja eliminar esta planificação?')) return;
+
+    await remove('plans', id);
+    toast('Planificação eliminada.');
+    setPage('plans');
+  };
+}
+
+/* =========================================================
+   10. BIBLIOTECA PEDAGÓGICA
+   ========================================================= */
+
+function library(root) {
+  root.innerHTML = `
+    <div class="welcome">
+      <div>
+        <span class="eyebrow">APOIO AO ENSINO</span>
+        <h1>Biblioteca pedagógica</h1>
+        <p class="sub">
+          Consulte orientações e referências para preparar as aulas.
+        </p>
+      </div>
+    </div>
+
+    <div class="grid two-col">
+      ${seedResources.map(resource => `
+        <div class="card">
+          <div class="quick-icon">${resource.symbol}</div>
+          <span class="tag">${esc(resource.category)}</span>
+          <h3>${esc(resource.title)}</h3>
+          <p>${esc(resource.description)}</p>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="card">
+      <h3>Livros e documentos angolanos</h3>
+      <p>
+        Esta área será preparada para disponibilizar documentos
+        curriculares e livros do sistema de ensino angolano.
+      </p>
+      <p>
+        Os documentos oficiais ainda não estão integrados nesta versão.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Sugestões de conteúdo</h3>
+      <p>
+        Esta área será desenvolvida para consultar conteúdos
+        pedagógicos disponíveis na internet.
+      </p>
+    </div>
+  `;
+}
+
+/* =========================================================
+   11. GESTÃO PEDAGÓGICA
+   ========================================================= */
+
+async function management(root) {
+  if (!isManager()) {
+    root.innerHTML = `
+      <div class="card">
+        <h2>Acesso reservado</h2>
+        <p>Esta área está disponível para a gestão da escola.</p>
+      </div>
+    `;
+    return;
+  }
+
+  if (!supabaseClient || !isOnline()) {
+    root.innerHTML = `
+      <div class="card">
+        <h2>Gestão pedagógica</h2>
+        <p>
+          É necessária uma ligação à internet para consultar
+          os planos submetidos à escola.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  const { data, error } = await supabaseClient
+    .from('lesson_plans')
+    .select('*')
+    .eq('school_id', activeSchoolId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+
+  remotePlans = data || [];
+
+  root.innerHTML = `
+    <div class="welcome">
+      <div>
+        <span class="eyebrow">DIREÇÃO DA ESCOLA</span>
+        <h1>Gestão pedagógica</h1>
+        <p class="sub">
+          Consulte e acompanhe as planificações submetidas.
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      ${remotePlans.length ? remotePlans.map(plan => `
+        <div class="quick">
+          <div style="flex:1">
+            <strong>${esc(plan.topic || plan.title)}</strong>
+            <small>
+              ${esc(plan.grade || '')} · ${esc(plan.subject || '')}
+            </small>
+            <small>Estado: ${esc(plan.status)}</small>
+          </div>
+
+          <button class="btn"
+            data-review="${esc(plan.id)}">
+            Analisar
+          </button>
+        </div>
+      `).join('') : `
+        <div class="empty">
+          Ainda não existem planificações submetidas.
+        </div>
+      `}
+    </div>
+  `;
+
+  root.querySelectorAll('[data-review]').forEach(button => {
+    button.onclick = () => reviewPlan(button.dataset.review);
+  });
+}
+
+async function reviewPlan(id) {
+  const plan = remotePlans.find(item => item.id === id);
+
+  if (!plan) return;
+
+  const feedback = prompt(
+    'Escreva uma observação para o professor:',
+    plan.manager_feedback || ''
+  );
+
+  if (feedback === null) return;
+
+  const status = prompt(
+    'Indique o estado: approved, returned ou rejected',
+    'returned'
+  );
+
+  if (!['approved', 'returned', 'rejected'].includes(status)) {
+    toast('Estado inválido.');
+    return;
+  }
+
+  const { error } = await supabaseClient
+    .from('lesson_plans')
+    .update({
+      manager_feedback: feedback,
+      status,
+      reviewed_at: new Date().toISOString()
+    })
+    .eq('id', id);
+
+  if (error) {
+    showError(error.message);
+    return;
+  }
+
+  toast('Análise registada.');
+  await render();
+}
+
+/* =========================================================
+   12. SOBRE A EDUNEXA
+   ========================================================= */
+
+function about(root) {
+  root.innerHTML = `
+    <div class="card">
+      <span class="eyebrow">A NOSSA PLATAFORMA</span>
+      <h1>EduNexa</h1>
+
+      <p>
+        Ensinar melhor, planificar com estrutura.
+      </p>
+
+      <p>
+        A EduNexa é uma plataforma de apoio ao trabalho
+        pedagógico de professores e direções escolares.
+      </p>
+
+      <p><strong>Mercado inicial:</strong> Angola</p>
+      <p><strong>Plataformas:</strong> Web, Android e iOS</p>
+      <p><strong>Conectividade:</strong> Online e offline</p>
+
+      <hr>
+
+      <p>
+        <strong>Criador e fundador:</strong>
+        Josué Madalena Chindunda
+      </p>
+    </div>
+  `;
+}
+
+/* =========================================================
+   13. ASSOCIAÇÃO À ESCOLA
+   ========================================================= */
+
+async function loadMembership() {
+  if (!supabaseClient || !currentUser) return;
+
+  const { data, error } = await supabaseClient
+    .from('school_members')
+    .select('*, schools(name)')
+    .eq('user_id', currentUser.id)
+    .eq('status', 'active');
+
+  if (error) {
+    console.error('Erro ao consultar associação:', error);
+    return;
+  }
+
+  activeMembership = data && data.length ? data[0] : null;
+
+  if (activeMembership) {
+    activeSchoolId = activeMembership.school_id;
+    profile.school = activeMembership.schools?.name || 'Minha escola';
+    profile.role = activeMembership.role === 'teacher'
+      ? 'Professor'
+      : 'Gestão escolar';
+  }
+
+  updateProfile();
+  await saveSettings();
+}
+
+async function requestSchoolAssociation() {
+  if (!supabaseClient || !currentUser || !isOnline()) {
+    toast('Entre na sua conta e ligue-se à internet.');
+    return;
+  }
+
+  const schoolId = prompt('Introduza o identificador da escola:');
+
+  if (!schoolId) return;
+
+  const { error } = await supabaseClient
+    .from('school_members')
+    .insert({
+      school_id: schoolId.trim(),
+      user_id: currentUser.id,
+      role: 'teacher',
+      status: 'pending'
+    });
+
+  if (error) {
+    showError(error.message);
+    return;
+  }
+
+  toast('Pedido enviado para validação da escola.');
+}
+
+/* =========================================================
+   14. SINCRONIZAÇÃO DE PLANIFICAÇÕES
+   ========================================================= */
+
+async function loadRemotePlans() {
+  if (!supabaseClient || !currentUser || !isOnline()) return;
+
+  await loadMembership();
+
+  if (!activeSchoolId) return;
+
+  const { data, error } = await supabaseClient
+    .from('lesson_plans')
+    .select('*')
+    .eq('teacher_id', currentUser.id)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Erro ao sincronizar planos:', error);
+    return;
+  }
+
+  remotePlans = data || [];
+}
+
+async function updateRemotePlan(plan) {
+  if (!supabaseClient || !currentUser || !activeSchoolId) return;
+
+  const { error } = await supabaseClient
+    .from('lesson_plans')
+    .update({
+      topic: plan.topic,
+      subject: plan.subject,
+      grade: plan.grade,
+      objectives: plan.objective,
+      methodology: plan.methods,
+      resources: plan.resources,
+      content: plan.activities,
+      assessment: plan.evaluation,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', plan.remoteId)
+    .eq('teacher_id', currentUser.id);
+
+  if (error) throw error;
+}
+
+async function submitPlan(plan) {
+  if (!supabaseClient || !currentUser || !activeSchoolId) {
+    toast('Associe a sua conta a uma escola antes de submeter.');
+    return;
+  }
+
+  const { data, error } = await supabaseClient
+    .from('lesson_plans')
+    .insert({
+      school_id: activeSchoolId,
+      teacher_id: currentUser.id,
+      title: plan.topic,
+      topic: plan.topic,
+      subject: plan.subject,
+      grade: plan.grade,
+      objectives: plan.objective,
+      methodology: plan.methods,
+      resources: plan.resources,
+      content: plan.activities,
+      assessment: plan.evaluation,
+      status: 'submitted',
+      submitted_at: new Date().toISOString()
+    })
+    .select()
+    .single();
+
+  if (error) {
+    showError(error.message);
+    return;
+  }
+
+  plan.remoteId = data.id;
+  plan.status = 'submitted';
+  plan.syncStatus = 'synced';
+
+  await put('plans', plan);
+
+  toast('Planificação submetida à escola.');
+}
+
+/* =========================================================
+   15. PERFIL
+   ========================================================= */
+
+function openProfile() {
+  const name = prompt('Nome do professor:', profile.name || '');
+
+  if (name === null) return;
+
+  const school = prompt('Nome da escola:', profile.school || '');
+
+  if (school === null) return;
+
+  profile.name = name.trim();
+  profile.school = school.trim() || 'Minha escola';
+
+  saveSettings();
+  updateProfile();
+  render();
+
+  toast('Perfil atualizado.');
+}
+
+/* =========================================================
+   16. AUTENTICAÇÃO
+   ========================================================= */
+
+function showAuthScreen() {
+  if ($('#authScreen')) return;
+
+  const screen = document.createElement('div');
+  screen.id = 'authScreen';
+  screen.className = 'auth-screen';
+
+  screen.innerHTML = `
+    <div class="auth-card">
+      <h1>EduNexa</h1>
+      <p>Ensinar melhor, planificar com estrutura.</p>
+
+      <div class="field">
+        <label for="authName">Nome completo</label>
+        <input id="authName" placeholder="O seu nome">
+      </div>
+
+      <div class="field">
+        <label for="authEmail">E-mail</label>
+        <input id="authEmail" type="email" placeholder="seu@email.com">
+      </div>
+
+      <div class="field">
+        <label for="authPassword">Palavra-passe</label>
+        <input id="authPassword" type="password">
+      </div>
+
+      <button class="btn primary" id="signIn">
+        Entrar
+      </button>
+
+      <button class="btn" id="signUp">
+        Criar conta
+      </button>
+
+      <button class="btn" id="offlineMode">
+        Continuar em modo local
+      </button>
+
+      <p id="authMessage"></p>
+    </div>
+  `;
+
+  document.body.appendChild(screen);
+
+  $('#signIn').onclick = signIn;
+  $('#signUp').onclick = signUp;
+
+  $('#offlineMode').onclick = async () => {
+    $('#authScreen').remove();
+    document.body.classList.remove('auth-mode');
+    currentUser = null;
+    await startApp(null);
+  };
+}
+
+async function signIn() {
+  if (!supabaseClient || !isOnline()) {
+    $('#authMessage').textContent =
+      'A ligação à internet é necessária para entrar.';
+    return;
+  }
+
+  const email = $('#authEmail').value.trim();
+  const password = $('#authPassword').value;
+
+  const { data, error } = await supabaseClient.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    $('#authMessage').textContent = error.message;
+    return;
+  }
+
+  await startApp(data.user);
+}
+
+async function signUp() {
+  if (!supabaseClient || !isOnline()) {
+    $('#authMessage').textContent =
+      'A ligação à internet é necessária para criar uma conta.';
+    return;
+  }
+
+  const name = $('#authName').value.trim();
+  const email = $('#authEmail').value.trim();
+  const password = $('#authPassword').value;
+
+  if (!name || !email || password.length < 6) {
+    $('#authMessage').textContent =
+      'Preencha o nome, o e-mail e uma palavra-passe com pelo menos 6 caracteres.';
+    return;
+  }
+
+  const { error } = await supabaseClient.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        full_name: name,
+        account_type: 'teacher'
+      }
+    }
+  });
+
+  if (error) {
+    $('#authMessage').textContent = error.message;
+    return;
+  }
+
+  $('#authMessage').textContent =
+    'Conta criada. Verifique o seu e-mail, se necessário, e depois entre.';
+}
+
+/* =========================================================
+   17. INICIALIZAÇÃO DA APLICAÇÃO
+   ========================================================= */
+
+async function startApp(user) {
+  currentUser = user || null;
+
+  if (appStarted) return;
+  appStarted = true;
+
+  $('#authScreen')?.remove();
+  document.body.classList.remove('auth-mode');
+
+  try {
+    if (!db) {
+      db = await openDB();
+      await loadSettings();
+    }
+
+    if (currentUser) {
+      const metadata = currentUser.user_metadata || {};
+
+      if (!profile.name) {
+        profile.name = metadata.full_name || '';
+      }
+
+      await loadMembership();
+      await loadRemotePlans();
+    }
+
+    updateProfile();
+    connection();
+
+    await render();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js')
+        .catch(error => console.error(
+          'Erro ao registar serviço offline:', error
+        ));
+    }
+
+  } catch (error) {
+    console.error('Erro ao iniciar EduNexa:', error);
+    toast('Erro ao iniciar: ' + error.message);
+    appStarted = false;
+  }
+}
+
+/* =========================================================
+   18. EVENTOS E ARRANQUE
+   ========================================================= */
+
+document.addEventListener('click', event => {
+  const navButton = event.target.closest('.nav-item');
+
+  if (navButton && navButton.dataset.page) {
+    setPage(navButton.dataset.page);
+  }
+});
+
+$('#profileBtn')?.addEventListener('click', openProfile);
+
+window.addEventListener('online', connection);
+window.addEventListener('offline', connection);
+
+async function initializeEduNexa() {
+  connection();
+
+  if (!supabaseClient) {
+    showAuthScreen();
+    return;
+  }
+
+  try {
+    const { data, error } = await supabaseClient.auth.getSession();
+
+    if (error) throw error;
+
+    if (data.session?.user) {
+      await startApp(data.session.user);
+    } else {
+      showAuthScreen();
+    }
+
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      if (session?.user && !appStarted) {
+        startApp(session.user);
+      }
+    });
+
+  } catch (error) {
+    console.error('Erro na autenticação:', error);
+    showAuthScreen();
+  }
+}
+
+initializeEduNexa();
