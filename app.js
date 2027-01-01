@@ -287,3 +287,471 @@ async function saveSettings() {
     value: profile
   });
 }
+/* =====================================================
+   EDUNEXA — PARTE 2 DE 5
+   PERFIL, LIGAÇÃO E NAVEGAÇÃO
+   ===================================================== */
+
+/* 6. ATUALIZAÇÃO DO PERFIL */
+
+function updateProfile() {
+  const schoolLabel = $('#schoolLabel');
+  const profileLabel = $('#profileLabel');
+  const profileBtn = $('#profileBtn');
+
+  if (schoolLabel) {
+    schoolLabel.textContent =
+      profile.school || 'Minha escola';
+  }
+
+  if (profileLabel) {
+    profileLabel.textContent =
+      profile.role || 'Professor';
+  }
+
+  if (profileBtn) {
+    profileBtn.textContent =
+      (profile.name || 'JM')
+        .split(/\s+/)
+        .map(part => part[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+  }
+}
+
+/* 7. ESTADO DA LIGAÇÃO */
+
+function connection() {
+  const online = isOnline();
+
+  const text = $('#connectionText');
+  const dot = $('#connectionDot');
+  const pill = $('#statusPill');
+
+  if (text) {
+    text.textContent = online
+      ? 'Ligação disponível'
+      : 'Sem internet · modo local';
+  }
+
+  if (dot?.parentElement) {
+    dot.parentElement.classList.toggle(
+      'online',
+      online
+    );
+  }
+
+  if (pill) {
+    pill.textContent = online
+      ? '● Ligação disponível'
+      : '● Modo offline';
+  }
+}
+
+window.addEventListener('online', () => {
+  connection();
+  toast('Ligação à internet restabelecida.');
+
+  if (currentUser) {
+    loadRemotePlans().catch(console.error);
+  }
+});
+
+window.addEventListener('offline', () => {
+  connection();
+  toast('A EduNexa continua disponível em modo local.');
+});
+
+/* 8. NAVEGAÇÃO */
+
+async function setPage(page) {
+  const allowedPages = [
+    'dashboard',
+    'planner',
+    'plans',
+    'library',
+    'management',
+    'about'
+  ];
+
+  if (!allowedPages.includes(page)) return;
+
+  if (page === 'management' && !isManager()) {
+    toast('Esta área está reservada à gestão da escola.');
+    return;
+  }
+
+  currentPage = page;
+
+  document.querySelectorAll('.nav-item').forEach(button => {
+    button.classList.toggle(
+      'active',
+      button.dataset.page === page
+    );
+  });
+
+  const names = {
+    dashboard: 'Painel inicial',
+    planner: 'Planificador',
+    plans: 'Minhas planificações',
+    library: 'Biblioteca pedagógica',
+    management: 'Gestão pedagógica',
+    about: 'Sobre a EduNexa'
+  };
+
+  const heading = $('#pageHeading');
+
+  if (heading) {
+    heading.textContent = names[page];
+  }
+
+  $('#sidebar')?.classList.remove('open');
+
+  await render();
+}
+
+/* 9. APRESENTAÇÃO DAS PÁGINAS */
+
+async function render() {
+  const root = $('#content');
+
+  if (!root) {
+    console.error('Elemento #content não encontrado.');
+    return;
+  }
+
+  try {
+    if (currentPage === 'dashboard') {
+      await dashboard(root);
+    } else if (currentPage === 'planner') {
+      await planner(root);
+    } else if (currentPage === 'plans') {
+      await plansPage(root);
+    } else if (currentPage === 'library') {
+      library(root);
+    } else if (currentPage === 'management') {
+      await management(root);
+    } else if (currentPage === 'about') {
+      about(root);
+    }
+  } catch (error) {
+    console.error('Erro ao apresentar a página:', error);
+
+    root.innerHTML = `
+      <div class="card">
+        <h2>Não foi possível abrir esta página.</h2>
+        <p>${esc(error.message)}</p>
+        <button class="btn primary" id="retryPage">
+          Tentar novamente
+        </button>
+      </div>
+    `;
+
+    $('#retryPage').onclick = render;
+  }
+}
+
+/* 10. PAINEL INICIAL */
+
+async function dashboard(root) {
+  const all = (await getAll('plans'))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  const recent = all.slice(0, 4);
+
+  root.innerHTML = `
+    <div class="welcome">
+      <div>
+        <span class="eyebrow">
+          O SEU ESPAÇO DE TRABALHO
+        </span>
+
+        <h1>
+          Bom trabalho${profile.name
+            ? ', ' + esc(profile.name.split(' ')[0])
+            : ''}.
+        </h1>
+
+        <p class="sub">
+          Organize o ensino, prepare as aulas e acompanhe
+          o trabalho pedagógico.
+        </p>
+      </div>
+
+      <button class="btn primary" id="newPlan">
+        ＋ Nova planificação
+      </button>
+    </div>
+
+    <div class="grid stats">
+      <div class="card">
+        <span class="stat-label">
+          Planificações guardadas
+        </span>
+        <div class="stat-value">${all.length}</div>
+        <span class="stat-foot">
+          Disponíveis neste dispositivo
+        </span>
+      </div>
+
+      <div class="card">
+        <span class="stat-label">Estado da ligação</span>
+        <div class="stat-value" style="font-size:20px">
+          ${isOnline() ? 'Online' : 'Offline'}
+        </div>
+        <span class="stat-foot">
+          As funções locais continuam disponíveis
+        </span>
+      </div>
+
+      <div class="card">
+        <span class="stat-label">Biblioteca inicial</span>
+        <div class="stat-value">${seedResources.length}</div>
+        <span class="stat-foot">
+          Guias pedagógicos de referência
+        </span>
+      </div>
+    </div>
+
+    <div class="grid two-col">
+      <div class="card">
+        <div class="section-head">
+          <h3>Planificações recentes</h3>
+          <button class="btn" id="allPlans">
+            Ver todas
+          </button>
+        </div>
+
+        ${recent.length ? recent.map(plan => `
+          <div class="quick"
+            data-open-plan="${esc(plan.id)}">
+
+            <div class="quick-icon">✎</div>
+
+            <div style="flex:1">
+              <strong>${esc(plan.topic || 'Sem título')}</strong>
+              <small>
+                ${esc(plan.grade || '')} ·
+                ${esc(plan.subject || '')}
+              </small>
+            </div>
+
+            <span class="tag">
+              ${date(plan.updatedAt)}
+            </span>
+          </div>
+        `).join('') : `
+          <div class="empty">
+            Ainda não existem planificações.<br>
+            Crie a primeira para começar.
+          </div>
+        `}
+      </div>
+
+      <div class="card">
+        <h3>Acesso rápido</h3>
+
+        <button class="quick" id="quickPlanner">
+          <span class="quick-icon">＋</span>
+          <span>
+            <strong>Criar uma planificação</strong>
+            <small>Preparar uma nova aula</small>
+          </span>
+        </button>
+
+        <button class="quick" id="quickLibrary">
+          <span class="quick-icon">▣</span>
+          <span>
+            <strong>Consultar biblioteca</strong>
+            <small>Explorar orientações pedagógicas</small>
+          </span>
+        </button>
+
+        <div class="notice">
+          Os planos são guardados localmente.
+          A sincronização com a escola depende da ligação
+          e da associação a uma instituição.
+        </div>
+      </div>
+    </div>
+  `;
+
+  $('#newPlan').onclick = () => {
+    editingPlanId = null;
+    setPage('planner');
+  };
+
+  $('#quickPlanner').onclick = () => {
+    editingPlanId = null;
+    setPage('planner');
+  };
+
+  $('#allPlans').onclick = () => setPage('plans');
+  $('#quickLibrary').onclick = () => setPage('library');
+
+  root.querySelectorAll('[data-open-plan]').forEach(element => {
+    element.onclick = async () => {
+      await setPage('plans');
+      await viewPlan(element.dataset.openPlan);
+    };
+  });
+}
+// ==========================================
+// EDUNEXA — PARTE 3 DE 5
+// PLANIFICAÇÃO E MINHAS PLANIFICAÇÕES
+// ==========================================
+
+async function planner(root) {
+  const plans = await getAll('plans');
+
+  root.innerHTML = `
+    <section class="welcome">
+      <h2>Planificar aula</h2>
+      <p>Preencha os dados para organizar a sua aula.</p>
+    </section>
+
+    <section class="card">
+      <form id="planForm">
+
+        <div class="field">
+          <label for="planTitle">Tema da aula</label>
+          <input id="planTitle" required
+            placeholder="Ex.: Os seres vivos">
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="planLevel">Nível de ensino</label>
+            <select id="planLevel" required>
+              <option value="">Selecione</option>
+              <option>Creche</option>
+              <option>Iniciação</option>
+              <option>Ensino Primário</option>
+              <option>1.º Ciclo</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="planGrade">Classe</label>
+            <input id="planGrade"
+              placeholder="Ex.: 3.ª classe">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="planSubject">Disciplina</label>
+          <input id="planSubject" required
+            placeholder="Nome da disciplina">
+        </div>
+
+        <div class="field">
+          <label for="planObjectives">Objectivos</label>
+          <textarea id="planObjectives" required
+            placeholder="O que os alunos deverão aprender?"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="planContent">Conteúdos</label>
+          <textarea id="planContent"
+            placeholder="Conteúdos a desenvolver"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="planMethodology">Metodologia</label>
+          <textarea id="planMethodology"
+            placeholder="Como será conduzida a aula?"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="planResources">Recursos didácticos</label>
+          <textarea id="planResources"
+            placeholder="Materiais necessários"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="planAssessment">Avaliação</label>
+          <textarea id="planAssessment"
+            placeholder="Como será avaliada a aprendizagem?"></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="primary">
+            Guardar planificação
+          </button>
+        </div>
+
+      </form>
+    </section>
+  `;
+
+  $('#planForm').addEventListener('submit', async event => {
+    event.preventDefault();
+
+    const plan = {
+      id: makeId(),
+      title: $('#planTitle').value.trim(),
+      level: $('#planLevel').value,
+      grade: $('#planGrade').value.trim(),
+      subject: $('#planSubject').value.trim(),
+      objectives: $('#planObjectives').value.trim(),
+      content: $('#planContent').value.trim(),
+      methodology: $('#planMethodology').value.trim(),
+      resources: $('#planResources').value.trim(),
+      assessment: $('#planAssessment').value.trim(),
+      status: 'draft',
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      await put('plans', plan);
+      toast('Planificação guardada com sucesso.');
+      setPage('plans');
+    } catch (error) {
+      showError('Não foi possível guardar a planificação.');
+      console.error(error);
+    }
+  });
+}
+
+async function plansPage(root) {
+  const plans = await getAll('plans');
+
+  root.innerHTML = `
+    <section class="welcome">
+      <h2>Minhas planificações</h2>
+      <p>Consulte as planificações que guardou.</p>
+    </section>
+
+    <section class="card">
+      <button id="newPlanBtn" class="primary">
+        + Nova planificação
+      </button>
+    </section>
+
+    <section class="grid">
+      ${
+        plans.length
+          ? plans.map(plan => `
+              <article class="card">
+                <h3>${esc(plan.title || 'Sem título')}</h3>
+                <p>${esc(plan.subject || 'Sem disciplina')}</p>
+                <p>${esc(plan.level || '')} ${esc(plan.grade || '')}</p>
+                <span class="tag">
+                  ${esc(plan.status || 'draft')}
+                </span>
+              </article>
+            `).join('')
+          : `
+            <article class="card empty">
+              <p>Ainda não existem planificações guardadas.</p>
+            </article>
+          `
+      }
+    </section>
+  `;
+
+  $('#newPlanBtn').addEventListener('click', () => {
+    setPage('planner');
+  });
+}
