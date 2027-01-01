@@ -922,21 +922,23 @@ async function startApp(user) {
 
     updateProfile();
     connection();
-    render();
+    await render();
 
   } catch (error) {
+    appStarted = false;
     console.error('Erro ao iniciar a EduNexa:', error);
-    showError('Não foi possível iniciar a EduNexa.');
+    showError('Erro ao iniciar: ' + error.message);
   }
 }
 
 async function initEduNexa() {
   try {
-    if (!supabase) {
-      throw new Error('Ligação ao Supabase indisponível.');
+    if (!supabaseClient) {
+      throw new Error('Cliente Supabase não encontrado.');
     }
 
-    const { data, error } = await supabase.auth.getSession();
+    const { data, error } =
+      await supabaseClient.auth.getSession();
 
     if (error) throw error;
 
@@ -944,19 +946,21 @@ async function initEduNexa() {
       await startApp(data.session.user);
     }
 
-    supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session?.user) {
-        await startApp(session.user);
-      } else if (event === 'SIGNED_OUT') {
-        currentUser = null;
-        appStarted = false;
-        location.reload();
+    supabaseClient.auth.onAuthStateChange(
+      async (event, session) => {
+        if (session?.user) {
+          await startApp(session.user);
+        } else if (event === 'SIGNED_OUT') {
+          currentUser = null;
+          appStarted = false;
+          location.reload();
+        }
       }
-    });
+    );
 
   } catch (error) {
     console.error('Erro de inicialização:', error);
-    showError('Erro ao iniciar. Verifique a ligação à internet.');
+    showError('Erro de inicialização: ' + error.message);
   }
 }
 
