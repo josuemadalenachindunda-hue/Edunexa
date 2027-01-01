@@ -755,3 +755,140 @@ async function plansPage(root) {
     setPage('planner');
   });
 }
+// ==========================================
+// EDUNEXA — PARTE 4 DE 5
+// BIBLIOTECA E GESTÃO PEDAGÓGICA
+// ==========================================
+
+async function libraryPage(root) {
+  const resources = await getAll('resources');
+
+  root.innerHTML = `
+    <section class="welcome">
+      <h2>Biblioteca pedagógica</h2>
+      <p>Explore materiais de apoio ao ensino e à aprendizagem.</p>
+    </section>
+
+    <section class="card">
+      <h3>Sugestão de conteúdo</h3>
+      <p>Quando estiver ligado à internet, poderá pesquisar novos conteúdos pedagógicos.</p>
+      <p class="tag">Disponível com internet</p>
+    </section>
+
+    <section class="card">
+      <h3>Livros angolanos</h3>
+      <p>Espaço destinado aos livros e materiais escolares de Angola.</p>
+      <p class="tag">Consulta offline após transferência</p>
+    </section>
+
+    <section class="welcome">
+      <h3>Materiais disponíveis</h3>
+    </section>
+
+    <section class="grid">
+      ${
+        resources.length
+          ? resources.map(resource => `
+              <article class="card">
+                <h3>${esc(resource.title || 'Material pedagógico')}</h3>
+                <p>${esc(resource.description || '')}</p>
+                <span class="tag">${esc(resource.category || 'Pedagogia')}</span>
+              </article>
+            `).join('')
+          : `
+            <article class="card empty">
+              <p>A biblioteca ainda não possui materiais.</p>
+            </article>
+          `
+      }
+    </section>
+  `;
+}
+
+async function managementPage(root) {
+  root.innerHTML = `
+    <section class="welcome">
+      <h2>Gestão pedagógica</h2>
+      <p>Acompanhe o trabalho pedagógico da escola.</p>
+    </section>
+
+    <section class="card">
+      <h3>Área de gestão</h3>
+      <p>Esta área será utilizada pela direcção pedagógica para acompanhar as planificações dos professores.</p>
+      <p class="tag">Área em desenvolvimento</p>
+    </section>
+
+    <section class="card">
+      <h3>Revisão de planificações</h3>
+      <p>O acompanhamento, a devolução com observações e a aprovação das planificações serão integrados nesta área.</p>
+    </section>
+  `;
+}
+
+// ==========================================
+// PERFIL DO UTILIZADOR
+// ==========================================
+
+async function profilePage(root) {
+  root.innerHTML = `
+    <section class="welcome">
+      <h2>Meu perfil</h2>
+      <p>Consulte e actualize os seus dados.</p>
+    </section>
+
+    <section class="card">
+      <form id="profileForm">
+
+        <div class="field">
+          <label for="profileName">Nome completo</label>
+          <input id="profileName"
+            value="${esc(profile.name || '')}"
+            required>
+        </div>
+
+        <div class="field">
+          <label for="profileSchool">Escola</label>
+          <input id="profileSchool"
+            value="${esc(profile.school || '')}">
+        </div>
+
+        <div class="field">
+          <label for="profileRole">Tipo de conta</label>
+          <select id="profileRole">
+            <option value="Professor"
+              ${profile.role === 'Professor' ? 'selected' : ''}>
+              Professor
+            </option>
+            <option value="Direcção pedagógica"
+              ${profile.role === 'Direcção pedagógica' ? 'selected' : ''}>
+              Direcção pedagógica
+            </option>
+          </select>
+        </div>
+
+        <button type="submit" class="primary">
+          Guardar alterações
+        </button>
+
+      </form>
+    </section>
+  `;
+
+  $('#profileForm').addEventListener('submit', async event => {
+    event.preventDefault();
+
+    profile.name = $('#profileName').value.trim();
+    profile.school = $('#profileSchool').value.trim();
+    profile.role = $('#profileRole').value;
+
+    try {
+      await saveSettings();
+      updateProfile();
+      toast('Perfil actualizado com sucesso.');
+      render();
+    } catch (error) {
+      showError('Não foi possível actualizar o perfil.');
+      console.error(error);
+    }
+  });
+}
