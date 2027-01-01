@@ -892,3 +892,78 @@ async function profilePage(root) {
     }
   });
 }
+// ==========================================
+// EDUNEXA — PARTE 5 DE 5
+// INICIALIZAÇÃO E AUTENTICAÇÃO
+// ==========================================
+
+async function startApp(user) {
+  if (!user) return;
+
+  currentUser = user;
+
+  if (appStarted) return;
+  appStarted = true;
+
+  document.getElementById('authScreen')?.remove();
+  document.body.classList.remove('auth-mode');
+
+  try {
+    if (!db) {
+      db = await openDB();
+      await loadSettings();
+    }
+
+    const metadata = user.user_metadata || {};
+
+    if (!profile.name) {
+      profile.name = metadata.full_name || '';
+    }
+
+    updateProfile();
+    connection();
+    render();
+
+  } catch (error) {
+    console.error('Erro ao iniciar a EduNexa:', error);
+    showError('Não foi possível iniciar a EduNexa.');
+  }
+}
+
+async function initEduNexa() {
+  try {
+    if (!supabase) {
+      throw new Error('Ligação ao Supabase indisponível.');
+    }
+
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error) throw error;
+
+    if (data.session?.user) {
+      await startApp(data.session.user);
+    }
+
+    supabase.auth.onAuthStateChange(async (event, session) => {
+      if (session?.user) {
+        await startApp(session.user);
+      } else if (event === 'SIGNED_OUT') {
+        currentUser = null;
+        appStarted = false;
+        location.reload();
+      }
+    });
+
+  } catch (error) {
+    console.error('Erro de inicialização:', error);
+    showError('Erro ao iniciar. Verifique a ligação à internet.');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  initEduNexa();
+});
+
+// ==========================================
+// FIM DO CÓDIGO DA EDUNEXA
+// ==========================================
