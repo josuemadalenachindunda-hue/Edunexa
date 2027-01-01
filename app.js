@@ -931,11 +931,107 @@ async function startApp(user) {
   }
 }
 
+
 async function initEduNexa() {
+  const root = document.getElementById('content');
+
   try {
     if (!supabaseClient) {
       throw new Error('Cliente Supabase não encontrado.');
     }
+
+    root.innerHTML = `
+      <section class="welcome">
+        <h2>Bem-vindo à EduNexa</h2>
+        <p>Entre na sua conta para continuar.</p>
+      </section>
+
+      <section class="card">
+        <form id="loginForm">
+          <div class="field">
+            <label for="loginEmail">Email</label>
+            <input id="loginEmail" type="email"
+              required placeholder="O seu email">
+          </div>
+
+          <div class="field">
+            <label for="loginPassword">Palavra-passe</label>
+            <input id="loginPassword" type="password"
+              required placeholder="A sua palavra-passe">
+          </div>
+
+          <button class="primary" type="submit">
+            Entrar
+          </button>
+
+          <button class="btn" type="button" id="registerBtn">
+            Criar conta
+          </button>
+
+          <p id="authMessage"></p>
+        </form>
+      </section>
+    `;
+
+    const loginForm = document.getElementById('loginForm');
+    const message = document.getElementById('authMessage');
+
+    loginForm.addEventListener('submit', async event => {
+      event.preventDefault();
+
+      message.textContent = 'A verificar os dados...';
+
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+
+      const { data, error } =
+        await supabaseClient.auth.signInWithPassword({
+          email,
+          password
+        });
+
+      if (error) {
+        message.textContent = 'Erro: ' + error.message;
+        return;
+      }
+
+      if (data.session?.user) {
+        await startApp(data.session.user);
+      }
+    });
+
+    document.getElementById('registerBtn')
+      .addEventListener('click', async () => {
+
+        message.textContent = 'A criar conta...';
+
+        const email = document.getElementById('loginEmail').value.trim();
+        const password = document.getElementById('loginPassword').value;
+
+        if (!email || !password) {
+          message.textContent =
+            'Preencha o email e a palavra-passe.';
+          return;
+        }
+
+        const { data, error } =
+          await supabaseClient.auth.signUp({
+            email,
+            password
+          });
+
+        if (error) {
+          message.textContent = 'Erro: ' + error.message;
+          return;
+        }
+
+        if (data.session?.user) {
+          await startApp(data.session.user);
+        } else {
+          message.textContent =
+            'Conta criada. Se for necessário, confirme o email antes de entrar.';
+        }
+      });
 
     const { data, error } =
       await supabaseClient.auth.getSession();
@@ -948,9 +1044,11 @@ async function initEduNexa() {
 
     supabaseClient.auth.onAuthStateChange(
       async (event, session) => {
-        if (session?.user) {
+        if (session?.user && !appStarted) {
           await startApp(session.user);
-        } else if (event === 'SIGNED_OUT') {
+        }
+
+        if (event === 'SIGNED_OUT') {
           currentUser = null;
           appStarted = false;
           location.reload();
@@ -960,9 +1058,16 @@ async function initEduNexa() {
 
   } catch (error) {
     console.error('Erro de inicialização:', error);
-    showError('Erro de inicialização: ' + error.message);
+
+    root.innerHTML = `
+      <section class="card">
+        <h2>Erro ao iniciar a EduNexa</h2>
+        <p>${esc(error.message)}</p>
+      </section>
+    `;
   }
 }
+
 
 document.addEventListener('DOMContentLoaded', () => {
   initEduNexa();
