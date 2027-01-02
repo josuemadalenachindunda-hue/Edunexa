@@ -908,11 +908,18 @@ async function startApp(user) {
   document.getElementById('authScreen')?.remove();
   document.body.classList.remove('auth-mode');
 
-  try {
-    if (!db) {
-      db = await openDB();
-      await loadSettings();
+  if (!db) {
+  db = await openDB();
+  await loadSettings();
+
+  const existingResources = await getAll('resources');
+
+  if (existingResources.length === 0) {
+    for (const resource of seedResources) {
+      await put('resources', resource);
     }
+  }
+  }
 
     const metadata = user.user_metadata || {};
 
