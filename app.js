@@ -429,7 +429,7 @@ async function render() {
     } else if (currentPage === 'plans') {
       await plansPage(root);
     } else if (currentPage === 'library') {
-      library(root);
+      libraryPage(root);
     } else if (currentPage === 'management') {
       await management(root);
     } else if (currentPage === 'about') {
