@@ -1083,6 +1083,14 @@ async function initEduNexa() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initEduNexa();
+
+  const profileButton = document.getElementById('profileBtn');
+
+  if (profileButton) {
+    profileButton.addEventListener('click', () => {
+      setPage('profile');
+    });
+  }
 });
 
 // ==========================================
