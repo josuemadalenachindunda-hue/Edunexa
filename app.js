@@ -372,7 +372,8 @@ async function setPage(page) {
     'plans',
     'library',
     'management',
-    'about'
+    'about',
+    'profile'
   ];
 
   if (!allowedPages.includes(page)) return;
@@ -397,7 +398,8 @@ async function setPage(page) {
     plans: 'Minhas planificações',
     library: 'Biblioteca pedagógica',
     management: 'Gestão pedagógica',
-    about: 'Sobre a EduNexa'
+    about: 'Sobre a EduNexa',
+    profile: 'Meu perfil'
   };
 
   const heading = $('#pageHeading');
