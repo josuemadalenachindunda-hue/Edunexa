@@ -434,8 +434,10 @@ async function render() {
       libraryPage(root);
     } else if (currentPage === 'management') {
       await management(root);
-    } else if (currentPage === 'about') {
-      about(root);
+       } else if (currentPage === 'about') {
+  about(root);
+} else if (currentPage === 'profile') {
+  await profilePage(root);
     }
   } catch (error) {
     console.error('Erro ao apresentar a página:', error);
